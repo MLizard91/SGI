@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const { sql, request } = require('../config/db');
 const { HttpError, requerir, entero } = require('../utils/errores');
 const { ROLES } = require('../utils/roles');
+const { desconectarUsuario } = require('../socket');
 
 // Protección de datos personales: los listados no exponen correo ni teléfono, solo el nombre.
 const SELECT = `
@@ -86,8 +87,17 @@ async function actualizar(req, res) {
     UPDATE Usuarios SET Nombre = @Nombre, Apellidos = @Apellidos,
            Telefono = CASE WHEN @CambiarTelefono = 1 THEN @Telefono ELSE Telefono END,
            IdRol = @IdRol, IdArea = @IdArea, Activo = @Activo ${setPassword}
+    OUTPUT DELETED.IdRol, DELETED.IdArea, DELETED.Activo
      WHERE IdUsuario = @Id`);
-  if (!resultado.rowsAffected[0]) throw new HttpError(404, 'Usuario no encontrado');
+  const anterior = resultado.recordset[0];
+  if (!anterior) throw new HttpError(404, 'Usuario no encontrado');
+
+  // Si se desactivó la cuenta o cambió su rol/área, se cierran sus conexiones en vivo
+  // para que deje de recibir avisos que ya no le corresponden.
+  const nuevaArea = req.body.idArea ? Number(req.body.idArea) : null;
+  if (req.body.activo === false || anterior.IdRol !== Number(req.body.idRol) || anterior.IdArea !== nuevaArea) {
+    desconectarUsuario(id);
+  }
 
   const actualizado = await (await request()).input('Id', sql.Int, id).query(`${SELECT} WHERE u.IdUsuario = @Id`);
   res.json(actualizado.recordset[0]);

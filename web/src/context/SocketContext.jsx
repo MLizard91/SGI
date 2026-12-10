@@ -12,7 +12,7 @@ export function SocketProvider({ children }) {
 
   useEffect(() => {
     if (!token) return;
-    const s = io(API_URL, { auth: { token } });
+    const s = io(API_URL || undefined, { auth: { token } }); // sin URL = mismo dominio
     setSocket(s);
     return () => {
       s.close();

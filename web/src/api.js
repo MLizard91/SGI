@@ -1,5 +1,7 @@
 // Cliente para consumir la API REST del backend.
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+// En producción VITE_API_URL queda vacío (.env.production): el panel y la API comparten dominio en IIS
+// y las peticiones van a /api del mismo sitio. En desarrollo apunta a http://localhost:4000.
+export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000';
 
 export const imagenUrl = (ruta) => (ruta ? `${API_URL}/${ruta}` : null);
 

@@ -3,6 +3,10 @@
 // Levanta su propio servidor en un puerto libre y al terminar borra todo lo que creó
 // (usuarios con correo @prueba.local, sus incidencias, fotos y notificaciones).
 process.env.NODE_ENV = 'test';
+// Las pruebas crean muchas cuentas desde la misma IP: se suben los límites de intentos.
+// El límite real se prueba aparte en la sección 8.
+process.env.LIMITE_REGISTRO_HORA = '1000';
+process.env.LIMITE_LOGIN_15MIN = '1000';
 require('dotenv').config({ quiet: true, path: require('path').join(__dirname, '..', '.env') });
 
 const { describe, it, before, after } = require('node:test');
@@ -273,9 +277,14 @@ describe('3. Crear reportes (fotos + GPS)', () => {
     await esperarEvento(enc.recibidos, 'notificacion', (d) => d.IdIncidencia === incidencia.IdIncidencia);
   });
 
-  it('la foto se puede descargar', async () => {
-    const res = await fetch(`${BASE}/${incidencia.ImagenPrincipal}`);
-    assert.equal(res.status, 200);
+  it('la foto se descarga solo con el enlace firmado que entrega la API', async () => {
+    assert.match(incidencia.ImagenPrincipal, /^uploads\/[^?]+\?exp=\d+&firma=/);
+    assert.equal((await fetch(`${BASE}/${incidencia.ImagenPrincipal}`)).status, 200);
+    const sinFirma = incidencia.ImagenPrincipal.split('?')[0];
+    assert.equal((await fetch(`${BASE}/${sinFirma}`)).status, 403);
+    assert.equal((await fetch(`${BASE}/${incidencia.ImagenPrincipal.replace(/firma=./, 'firma=X')}`)).status, 403);
+    const vencida = incidencia.ImagenPrincipal.replace(/exp=\d+/, 'exp=1000');
+    assert.equal((await fetch(`${BASE}/${vencida}`)).status, 403);
   });
 });
 
@@ -465,5 +474,77 @@ describe('7. Carga ligera', () => {
     const r = await llamar('/incidencias?limite=10&pagina=2&area=1&buscar=Carga', { token: t.admin, etiqueta: 'GET /incidencias (filtros)' });
     assert.equal(r.status, 200);
     assert.equal(r.datos.pagina, 2);
+  });
+});
+
+describe('8. Seguridad para producción', () => {
+  it('al desactivar una cuenta, su sesión y su conexión en vivo dejan de funcionar de inmediato', async () => {
+    const enVivo = await conectarSocket(t.recepcion);
+    assert.equal((await llamar('/auth/perfil', { token: t.recepcion })).status, 200);
+    const r = await llamar(`/usuarios/${u.recepcion.IdUsuario}`, {
+      method: 'PUT', token: t.admin, body: { nombre: 'Recepción', idRol: roles['Recepcionista'], activo: false },
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.datos));
+    assert.equal((await llamar('/auth/perfil', { token: t.recepcion })).status, 401);
+    assert.equal((await llamar('/incidencias', { token: t.recepcion })).status, 401);
+    const fin = Date.now() + 2000;
+    while (enVivo.s.connected && Date.now() < fin) await new Promise((res) => setTimeout(res, 50));
+    assert.equal(enVivo.s.connected, false, 'el socket debió cerrarse');
+    await assert.rejects(conectarSocket(t.recepcion));
+  });
+
+  it('un cambio de rol aplica de inmediato aunque el token sea anterior', async () => {
+    const usuario = u.encargado2;
+    assert.equal((await llamar('/usuarios/personal', { token: t.encargado2 })).status, 200);
+    const r = await llamar(`/usuarios/${usuario.IdUsuario}`, {
+      method: 'PUT', token: t.admin, body: { nombre: usuario.Nombre, idRol: roles['Operativo'], idArea: usuario.IdArea },
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.datos));
+    assert.equal((await llamar('/usuarios/personal', { token: t.encargado2 })).status, 403);
+  });
+
+  it('bloquea el inicio de sesión tras varios intentos fallidos (429)', async () => {
+    // Instancia aislada del limitador con un límite bajo, sin tocar el servidor de pruebas
+    const express = require('express');
+    const ruta = require.resolve('../src/middleware/limites');
+    const anterior = process.env.LIMITE_LOGIN_15MIN;
+    process.env.LIMITE_LOGIN_15MIN = '3';
+    delete require.cache[ruta];
+    const { limiteLogin } = require(ruta);
+    process.env.LIMITE_LOGIN_15MIN = anterior;
+    delete require.cache[ruta];
+
+    const mini = express();
+    mini.post('/login', limiteLogin, (_req, res) => res.status(401).json({ mensaje: 'mal' }));
+    const srv = await new Promise((res) => { const s = mini.listen(0, '127.0.0.1', () => res(s)); });
+    const url = `http://127.0.0.1:${srv.address().port}/login`;
+    const estados = [];
+    for (let i = 0; i < 5; i++) estados.push((await fetch(url, { method: 'POST' })).status);
+    srv.close();
+    assert.deepEqual(estados, [401, 401, 401, 429, 429]);
+  });
+
+  it('en producción no arranca con configuración insegura', () => {
+    const { spawnSync } = require('child_process');
+    const correr = (env) => spawnSync(process.execPath, ['-e', "require('./src/config/entorno').validarEntorno(); console.log('OK')"], {
+      cwd: path.join(__dirname, '..'),
+      env: { PATH: process.env.PATH, NODE_ENV: 'production', ...env },
+      encoding: 'utf8',
+    });
+    const inseguro = correr({ JWT_SECRET: 'cambia-esta-clave', CORS_ORIGIN: '*', DB_USER: 'sa', DB_PASSWORD: 'x' });
+    assert.equal(inseguro.status, 1);
+    assert.match(inseguro.stderr, /JWT_SECRET/);
+    assert.match(inseguro.stderr, /CORS_ORIGIN/);
+    assert.match(inseguro.stderr, /"sa"/);
+    const seguro = correr({ JWT_SECRET: 'a'.repeat(48), CORS_ORIGIN: '', DB_USER: 'sgi_app', DB_PASSWORD: 'x', TRUST_PROXY: 'loopback' });
+    assert.equal(seguro.status, 0, seguro.stderr);
+    assert.match(seguro.stdout, /OK/);
+  });
+
+  it('envía encabezados de seguridad', async () => {
+    const r = await fetch(`${BASE}/api/salud`);
+    assert.equal(r.headers.get('x-powered-by'), null);
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+    assert.ok(r.headers.get('content-security-policy'));
   });
 });

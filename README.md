@@ -193,9 +193,9 @@ La lista completa de endpoints está en [`docs/API.md`](docs/API.md).
 - **Base de datos:** el reporte preliminar menciona MySQL; este proyecto usa **SQL Server** como se decidió. Las fechas se guardan en **UTC** y cada pantalla las muestra en la hora local del dispositivo.
 - **Arquitectura:** el reporte describe microservicios (Autenticación, Incidencias, Notificaciones, Reportes, Usuarios). En esta primera versión cada servicio es un **módulo separado dentro de un solo servidor** (`controllers/` + `routes/`), que es más fácil de aprender, desplegar y depurar. Si más adelante se necesita, cada módulo se puede separar en su propio servicio detrás de un API Gateway sin reescribir la lógica.
 - **Estado global:** en lugar de Redux se usa React Context (sesión y tiempo real), que es suficiente para este tamaño de aplicación y mucho más sencillo.
-- **Mapas:** la web usa OpenStreetMap (gratis, sin API key). En la app, Expo Go funciona sin configuración; para publicar en Play Store con `eas build` necesitarás una API key de Google Maps para Android.
-- **Fotos:** se guardan en `backend/uploads/` y en la BD solo se guarda la ruta. Respáldalas junto con la base de datos.
-- **Producción:** usa HTTPS, cambia `JWT_SECRET`, restringe `CORS_ORIGIN` al dominio del panel y crea un usuario de SQL Server con permisos solo sobre `SGI_Mexticacan` (no uses `sa`).
+- **Mapas:** la web y la app usan OpenStreetMap (gratis, sin API key).
+- **Fotos:** se guardan en `backend/uploads/` y en la BD solo se guarda la ruta. No son públicas: la API entrega enlaces firmados que vencen en 24-48 h. Respáldalas junto con la base de datos.
+- **Producción (Windows Server + IIS):** sigue [`docs/DESPLIEGUE-WINDOWS-IIS.md`](docs/DESPLIEGUE-WINDOWS-IIS.md): HTTPS, servicio de Windows, usuario `sgi_app` de SQL Server, respaldos y app móvil con EAS Build. Con `NODE_ENV=production` la API no arranca si la configuración es insegura.
 
 ---
 

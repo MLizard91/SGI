@@ -2,6 +2,7 @@
 const { Router } = require('express');
 const { verificarToken, permitirRoles } = require('../middleware/auth');
 const { upload } = require('../middleware/upload');
+const { limiteLogin, limiteRegistro } = require('../middleware/limites');
 const { ROLES, PERSONAL } = require('../utils/roles');
 
 const auth = require('../controllers/auth.controller');
@@ -17,8 +18,8 @@ const GESTION = [ADMIN, ENCARGADO, RECEPCION]; // pueden asignar y priorizar
 const router = Router();
 
 // --- Autenticación ---
-router.post('/auth/registro', auth.registro);
-router.post('/auth/login', auth.login);
+router.post('/auth/registro', limiteRegistro, auth.registro);
+router.post('/auth/login', limiteLogin, auth.login);
 router.get('/auth/perfil', verificarToken, auth.perfil);
 
 // --- Catálogos (áreas, categorías, estatus, roles) ---

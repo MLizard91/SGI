@@ -1,6 +1,15 @@
-// URL del backend. Se toma de la variable EXPO_PUBLIC_API_URL (archivo .env).
-// Importante: en el teléfono "localhost" es el propio teléfono, usa la IP de tu PC.
-export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.100.5:4000';
+// URL del backend.
+// - Desarrollo (Expo Go): se toma de EXPO_PUBLIC_API_URL en mobile/.env; si falta, usa la IP de ejemplo.
+//   En el teléfono "localhost" es el propio teléfono: usa la IP de tu PC.
+// - Builds para instalar (EAS): la URL viene de eas.json y DEBE ser https://
+//   (Android e iOS bloquean http:// en apps publicadas).
+const URL_DESARROLLO = 'http://192.168.100.5:4000';
+
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || (__DEV__ ? URL_DESARROLLO : '')).replace(/\/+$/, '');
+
+if (!API_URL) {
+  console.error('Falta EXPO_PUBLIC_API_URL: configura la URL del servidor en eas.json antes de compilar.');
+}
 
 // Centro aproximado de la cabecera municipal de Mexticacán, Jalisco
 export const CENTRO_MEXTICACAN = { latitude: 21.2667, longitude: -102.7833 };

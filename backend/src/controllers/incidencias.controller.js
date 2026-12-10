@@ -3,6 +3,7 @@ const { sql, request } = require('../config/db');
 const { HttpError, requerir, entero } = require('../utils/errores');
 const { ROLES, PERSONAL, ESTATUS } = require('../utils/roles');
 const { emitirIncidencia } = require('../socket');
+const { firmarRuta, firmarIncidencia } = require('../utils/firmas');
 const { notificar, personalDeArea } = require('../services/notificaciones.service');
 
 const PRIORIDADES = ['Baja', 'Media', 'Alta', 'Urgente'];
@@ -52,7 +53,7 @@ async function obtenerConAcceso(id, usuario) {
   req.input('Id', sql.Int, id);
   const r = await req.query(`${SELECT_INCIDENCIA} WHERE i.IdIncidencia = @Id AND ${filtroPorRol(req, usuario)}`);
   if (!r.recordset[0]) throw new HttpError(404, 'Incidencia no encontrada');
-  return r.recordset[0];
+  return firmarIncidencia(r.recordset[0]);
 }
 
 async function borrarArchivos(files = []) {
@@ -105,7 +106,7 @@ async function listar(req, res) {
       FROM Incidencias i JOIN Estatus e ON e.IdEstatus = i.IdEstatus
      WHERE ${where};`);
 
-  res.json({ datos: resultado.recordsets[0], total: resultado.recordsets[1][0].Total, pagina, limite });
+  res.json({ datos: resultado.recordsets[0].map(firmarIncidencia), total: resultado.recordsets[1][0].Total, pagina, limite });
 }
 
 // GET /api/incidencias/mapa  -> puntos ligeros para pintar en el mapa
@@ -155,7 +156,7 @@ async function detalle(req, res) {
      ORDER BY h.Fecha, h.IdHistorial;`);
 
   const [imagenes, comentarios, historial] = r.recordsets;
-  res.json({ ...incidencia, imagenes, comentarios, historial });
+  res.json({ ...incidencia, imagenes: imagenes.map((im) => ({ ...im, Ruta: firmarRuta(im.Ruta) })), comentarios, historial });
 }
 
 /* POST /api/incidencias  (multipart/form-data)

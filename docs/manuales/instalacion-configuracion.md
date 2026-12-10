@@ -2,7 +2,7 @@
 
 ## Alcance
 
-Estas instrucciones son para una instalación local de desarrollo o una instancia controlada por el equipo técnico. No despliegues un servicio de producción exponiendo la API de desarrollo. Las instrucciones paso a paso de Windows están en la [guía de comandos](../GUIA-COMANDOS-WINDOWS.md).
+Estas instrucciones son para una instalación local de desarrollo o una instancia controlada por el equipo técnico. No despliegues un servicio de producción exponiendo la API de desarrollo. Las instrucciones paso a paso de Windows están en la [guía de comandos](../GUIA-COMANDOS-WINDOWS.md). Para el servidor de producción (IIS) usa la [guía de despliegue](../DESPLIEGUE-WINDOWS-IIS.md).
 
 ## Requisitos
 

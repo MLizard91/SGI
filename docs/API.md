@@ -5,7 +5,8 @@ URL base: `http://<servidor>:4000/api`
 - Formato: JSON (excepto subida de fotos, que usa `multipart/form-data`).
 - Autenticación: encabezado `Authorization: Bearer <token>` (el token se obtiene en `/auth/login` o `/auth/registro`).
 - Errores: `{ "mensaje": "descripción del error" }` con código HTTP 400, 401, 403, 404, 409 o 500.
-- Fotos: se sirven en `http://<servidor>:4000/<Ruta>` (ej. `http://localhost:4000/uploads/archivo.jpg`).
+- Fotos: los campos `Ruta` e `ImagenPrincipal` ya vienen firmados (`uploads/archivo.jpg?exp=...&firma=...`); la imagen se descarga en `<servidor>/<Ruta>`. Sin firma válida o vigente (24-48 h) `/uploads` responde 403.
+- Límite de intentos: `/auth/login` (10 fallidos cada 15 min por IP) y `/auth/registro` (10 por hora por IP) responden 429 al excederlo.
 
 ## Autenticación
 

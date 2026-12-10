@@ -1,0 +1,48 @@
+<!--
+  Servicio de Windows para la API del SGI (WinSW 2.x).
+  1. Descarga WinSW-x64.exe (versión 2.14.2 o posterior de la serie 2.x) desde
+     https://github.com/winsw/winsw/releases y guárdalo en C:\SGI\servicio\ con el nombre sgi-api.exe
+  2. Copia este archivo junto a él: C:\SGI\servicio\sgi-api.xml (mismo nombre que el .exe)
+  3. PowerShell como administrador:  C:\SGI\servicio\sgi-api.exe install ; C:\SGI\servicio\sgi-api.exe start
+  Si instalaste el proyecto en otra carpeta o Node.js en otra ruta, ajusta las rutas de abajo.
+-->
+<service>
+  <id>sgi-api</id>
+  <name>SGI Mexticacan API</name>
+  <description>API del Sistema de Gestión de Incidencias (Node.js). IIS le reenvía /api, /uploads y /socket.io.</description>
+
+  <executable>C:\Program Files\nodejs\node.exe</executable>
+  <arguments>src\server.js</arguments>
+  <workingdirectory>C:\SGI\backend</workingdirectory>
+  <env name="NODE_ENV" value="production" />
+
+  <!-- Arranca con Windows (con retraso, para dar tiempo a SQL Server) -->
+  <startmode>Automatic</startmode>
+  <delayedAutoStart />
+  <!-- Si SQL Server está en este mismo equipo, descomenta la dependencia.
+       Instancia predeterminada: MSSQLSERVER. SQL Express: MSSQL$SQLEXPRESS -->
+  <!-- <depend>MSSQLSERVER</depend> -->
+
+  <!-- Si la API se cae, Windows la vuelve a iniciar -->
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="restart" delay="2 min" />
+  <resetfailure>1 hour</resetfailure>
+
+  <!-- Al detener el servicio se envía Ctrl+C: la API cierra conexiones y la base de datos ordenadamente -->
+  <stoptimeout>15 sec</stoptimeout>
+
+  <!-- Bitácora: C:\SGI\logs\sgi-api.out.log y .err.log, se rotan cada 10 MB y se guardan 8 archivos -->
+  <logpath>C:\SGI\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+
+  <!-- Cuenta con privilegios mínimos (no administrador). Necesita permiso de modificación
+       en C:\SGI\backend\uploads y C:\SGI\logs (ver docs/DESPLIEGUE-WINDOWS-IIS.md) -->
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+</service>
